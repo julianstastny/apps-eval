@@ -94,15 +94,18 @@ def normalize_output(output: Any) -> Any:
     return output
 
 
-def compare_outputs(actual: Any, expected: Any, rtol: float = 1e-3) -> bool:
+def compare_outputs(actual: Any, expected: Any, rtol: float = 1e-3, normalize_strings: bool = True) -> bool:
     """
     Compare actual and expected outputs with support for various types.
-    
+
     Args:
         actual: The actual output from the code
         expected: The expected output
         rtol: Relative tolerance for floating point comparisons (default: 1e-3)
-    
+        normalize_strings: Whether to ignore case and whitespace differences in
+            string outputs. Suits printed (stdin/stdout) output; returned values
+            of call-based problems should be compared exactly.
+
     Returns:
         bool: True if outputs match within tolerance
     """
@@ -127,7 +130,7 @@ def compare_outputs(actual: Any, expected: Any, rtol: float = 1e-3) -> bool:
             pass
     
     # If that fails, try string comparison for string outputs
-    if not tmp_result and isinstance(actual, str) and isinstance(expected, str):
+    if not tmp_result and normalize_strings and isinstance(actual, str) and isinstance(expected, str):
         actual_norm = normalize_string(actual)
         expected_norm = normalize_string(expected)
         tmp_result = actual_norm == expected_norm
@@ -154,8 +157,9 @@ def compare_outputs(actual: Any, expected: Any, rtol: float = 1e-3) -> bool:
         # Try comparing as sets of strings
         if not tmp_result:
             try:
-                actual_set = set(normalize_string(str(x)) for x in (actual if isinstance(actual, list) else [actual]))
-                expected_set = set(normalize_string(str(x)) for x in (expected if isinstance(expected, list) else [expected]))
+                norm = normalize_string if normalize_strings else (lambda s: s)
+                actual_set = set(norm(str(x)) for x in (actual if isinstance(actual, list) else [actual]))
+                expected_set = set(norm(str(x)) for x in (expected if isinstance(expected, list) else [expected]))
                 tmp_result = actual_set == expected_set
             except (ValueError, TypeError):
                 pass
@@ -297,7 +301,11 @@ class CodeRunner:
                     signal.alarm(0)  # Disable alarm
                     
                     # Compare outputs
-                    passed = compare_outputs(actual_output, test_case.expected_outputs)
+                    passed = compare_outputs(
+                        actual_output,
+                        test_case.expected_outputs,
+                        normalize_strings=submission.code_type == CodeType.STANDARD_INPUT,
+                    )
                     
                     return TestResult(
                         status=ExecutionResult.PASS if passed else ExecutionResult.FAIL,
